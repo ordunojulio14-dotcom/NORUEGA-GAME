@@ -1,0 +1,312 @@
+!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Juego Pantalla Dividida - Con Movimiento</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        .game-container {
+            display: flex;
+            width: 100vw;
+            height: 100vh;
+        }
+  
+
+        .side {
+            flex: 1;
+            position: relative;
+            height: 100%;
+            overflow: hidden;
+        }
+
+        /* LADO IZQUIERDO: ESPACIO */
+        .left-side {
+            background-image: url('espacio.png');
+            background-color: #120224;
+            background-size: cover;
+            background-position: center;
+        }
+
+        /* LADO DERECHO: CAMPO */
+        .right-side {
+            background-image: url('campo.png');
+            background-color: #7ec0ee;
+            background-size: cover;
+            background-position: center;
+            border-left: 4px solid #333;
+        }
+
+        /* Marcadores */
+        .counter {
+            position: absolute;
+            top: 20px;
+            padding: 12px 24px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #ffffff;
+            border: 2px solid #555;
+            border-radius: 10px;
+            font-size: 1.4rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+            z-index: 10;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        }
+
+        .left-side .counter { left: 20px; }
+        .right-side .counter { right: 20px; }
+
+        /* Elementos en movimiento */
+    .clickable-item {
+    position: absolute;
+    width: 75px; 
+    height: 75px;
+    cursor: pointer;
+    object-fit: contain;
+    will-change: transform, left, top;
+    
+    /* ESTA LÍNEA BORRA EL FONDO BLANCO Y LOS CUADROS CLAROS */
+    
+}
+
+
+        /* Pantalla de Victoria */
+        .victory-screen {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            z-index: 100;
+            color: white;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            font-size: 3rem;
+            font-weight: bold;
+        }
+        
+        .victory-screen button {
+            margin-top: 20px;
+            padding: 12px 25px;
+            font-size: 1.5rem;
+            cursor: pointer;
+            border-radius: 5px;
+            border: none;
+            background: #28a745;
+            color: white;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+<!-- ESTA ES LA LÍNEA QUE AGREGAS -->
+<div style="position: absolute; top: 20px; left: 50%; transform: translateX(-50%); z-index: 999; background: rgba(0,0,0,0.8); color: white; padding: 10px 20px; border-radius: 8px; font-weight: bold; font-family: sans-serif; font-size: 1.2rem; border: 2px solid white; text-transform: uppercase; white-space: nowrap;">
+<button id="botonMusica">🎵</button>       
+CAPTURA LAS VACAS Y ESTRELLAS 
+</div>
+
+<div class="game-container">
+    <div class="side left-side" id="space-zone">
+        <div class="counter" id="stars-counter">Stars: 0/0</div>
+    </div>
+
+    <div class="side right-side" id="field-zone">
+        <div class="counter" id="cows-counter">Cows: 0/0</div>
+    </div>
+</div>
+
+<div class="victory-screen" id="victory">
+    <div>¡PANTALLA COMPLETADA! 🎉</div>
+    <button onclick="location.reload()">Reiniciar juego</button>
+</div>
+
+<audio id="musica" autoplay loop>
+    <source src="musica.mp3" type="audio/mpeg">
+</audio>
+
+    <script>
+        const musica = document.getElementById("musica");
+const boton = document.getElementById("botonMusica");
+
+let iniciada = false;
+
+boton.onclick = () => {
+
+    if(!iniciada){
+
+        musica.play();
+        iniciada = true;
+        boton.innerHTML = "🔊";
+
+    }else{
+
+        musica.muted = !musica.muted;
+
+        if(musica.muted){
+            boton.innerHTML = "🔇";
+        }else{
+            boton.innerHTML = "🔊";
+        }
+
+    }
+
+};
+        let starsCount = 0;
+        let cowsCount = 0;
+        let maxItems = 0;
+        const itemsArray = []; // Almacena los objetos para actualizar sus posiciones
+
+        const spaceZone = document.getElementById('space-zone');
+        const fieldZone = document.getElementById('field-zone');
+        const starsCounterText = document.getElementById('stars-counter');
+        const cowsCounterText = document.getElementById('cows-counter');
+
+        function checkVictory() {
+            if (starsCount === maxItems && cowsCount === maxItems) {
+                document.getElementById('victory').style.display = 'flex';
+            }
+        }
+
+        function createItem(zone, imageSrc, isStar) {
+            const item = document.createElement('img');
+            item.src = imageSrc;
+            item.classList.add('clickable-item');
+            zone.appendChild(item);
+
+            // Dimensiones físicas para calcular colisiones
+            const size = 75;
+            const zoneWidth = zone.clientWidth;
+            const zoneHeight = zone.clientHeight;
+
+            // Posición inicial aleatoria (evitando el área del marcador superior)
+            let x = Math.random() * (zoneWidth - size);
+            let y = Math.random() * (zoneHeight - size - 100) + 100;
+
+            // Velocidades aleatorias (puedes aumentar estos números si quieres que vayan más rápido)
+            let speedX = (Math.random() - 0.5) * 4; 
+            let speedY = (Math.random() - 0.5) * 4;
+
+            // Si la velocidad da 0 por azar, la forzamos para que no se quede quieto
+            if(Math.abs(speedX) < 1) speedX = speedX < 0 ? -2 : 2;
+            if(Math.abs(speedY) < 1) speedY = speedY < 0 ? -2 : 2;
+
+            // Ángulo de rotación constante
+            const rotationSpeed = (Math.random() - 0.5) * 2;
+            let currentRotation = Math.random() * 360;
+
+            // Guardamos el estado del objeto en nuestra lista de animación
+            const itemObj = {
+                element: item,
+                zone: zone,
+                isStar: isStar,
+                x: x,
+                y: y,
+                speedX: speedX,
+                speedY: speedY,
+                size: size,
+                rotation: currentRotation,
+                rotationSpeed: rotationSpeed,
+                removed: false
+            };
+
+            // Evento de captura al hacer clic
+            item.addEventListener('click', () => {
+                if (isStar && starsCount < maxItems) {
+                    starsCount++;
+                    starsCounterText.innerText = `Stars: ${starsCount}/${maxItems}`;
+                    item.remove();
+                    itemObj.removed = true;
+                } else if (!isStar && cowsCount < maxItems) {
+                    cowsCount++;
+                    cowsCounterText.innerText = `Cows: ${cowsCount}/${maxItems}`;
+                    item.remove();
+                    itemObj.removed = true;
+                }
+                checkVictory();
+            });
+
+            itemsArray.push(itemObj);
+        }
+
+        // Bucle principal de animación (ejecuta el movimiento fluidamente)
+        function updateMovement() {
+            itemsArray.forEach(item => {
+                if (item.removed) return;
+
+                const zoneWidth = item.zone.clientWidth;
+                const zoneHeight = item.zone.clientHeight;
+
+                // Actualizar posiciones con su velocidad
+                item.x += item.speedX;
+                item.y += item.speedY;
+                item.rotation += item.rotationSpeed;
+
+                // Colisión y rebote contra el borde Izquierdo y Derecho
+                if (item.x <= 0) {
+                    item.x = 0;
+                    item.speedX *= -1;
+                } else if (item.x + item.size >= zoneWidth) {
+                    item.x = zoneWidth - item.size;
+                    item.speedX *= -1;
+                }
+
+                // Colisión y rebote contra el borde Superior e Inferior
+                if (item.y <= 0) {
+                    item.y = 0;
+                    item.speedY *= -1;
+                } else if (item.y + item.size >= zoneHeight) {
+                    item.y = zoneHeight - item.size;
+                    item.speedY *= -1;
+                }
+
+                // Aplicar los cambios visuales en tiempo real
+                item.element.style.left = item.x + 'px';
+                item.element.style.top = item.y + 'px';
+                item.element.style.transform = `rotate(${item.rotation}deg)`;
+            });
+
+            // Llama recursivamente al siguiente cuadro de animación del navegador
+            requestAnimationFrame(updateMovement);
+        }
+window.onload = () => {
+
+    const estrellaImg = 'estrella.png';
+    const vacaImg = 'vaca.png';
+
+    // Cantidad aleatoria entre 1 y 7
+    maxItems = Math.floor(Math.random() * 6) + 3;
+
+    // Reiniciar contadores
+    starsCount = 0;
+    cowsCount = 0;
+
+    // Actualizar texto
+    starsCounterText.innerText = `Stars: ${starsCount}/${maxItems}`;
+    cowsCounterText.innerText = `Cows: ${cowsCount}/${maxItems}`;
+
+    // Crear los objetos
+    for (let i = 0; i < maxItems; i++) {
+        createItem(spaceZone, estrellaImg, true);
+        createItem(fieldZone, vacaImg, false);
+    }
+
+    // Iniciar movimiento
+    updateMovement();
+};
+    </script>
+</body>
+</html>
